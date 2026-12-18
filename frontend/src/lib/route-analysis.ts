@@ -24,6 +24,8 @@ export type WeatherCheckpoint = {
   mileMarker: number;
   segmentMiles: number;
   coordinate: Coordinate;
+  estimatedArrival: string;
+  forecastTime: string;
   windSpeed: number;
   windGusts: number;
   rain: number;

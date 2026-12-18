@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone as datetime_timezone
 from typing import Any
 
 from django.db import transaction
+from django.utils import timezone
 
 from recommendations.models import RouteRecommendation
 from recommendations.services import build_recommendation_rationale, rank_routes
@@ -47,6 +49,14 @@ def _serialize_checkpoint_hour(
     }
 
 
+def _forecast_datetime(value: str) -> datetime:
+    """Parse Open-Meteo timestamps as UTC when their offset is omitted."""
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=datetime_timezone.utc)
+    return parsed.astimezone(datetime_timezone.utc)
+
+
 def _evaluate_route_at_hour(
     *,
     route_code: str,
@@ -56,13 +66,23 @@ def _evaluate_route_at_hour(
     checkpoints_data: list[dict[str, Any]],
     forecast_hour: int,
     cargo_weight_lb: int,
+    departure_at: datetime,
 ) -> dict[str, Any]:
     cp_payloads: list[dict[str, Any]] = []
     agg_inputs: list[tuple[float, Any]] = []
 
     for cp in checkpoints_data:
         hourly_points: list[HourlyForecastPoint] = cp["hourly_points"]
-        target_idx = min(max(0, forecast_hour), len(hourly_points) - 1)
+        progress = 0.0 if distance_miles <= 0 else min(1.0, max(0.0, cp["mile_marker"] / distance_miles))
+        # The slider is a what-if departure delay. Each checkpoint uses the
+        # forecast closest to its own estimated truck-arrival time.
+        estimated_arrival = departure_at + timedelta(
+            minutes=duration_minutes * progress + forecast_hour * 60
+        )
+        target_idx = min(
+            range(len(hourly_points)),
+            key=lambda index: abs(_forecast_datetime(hourly_points[index].forecast_time) - estimated_arrival),
+        )
         active_point = hourly_points[target_idx]
         active_eval = evaluate_checkpoint(
             wind_speed_mph=active_point.wind_speed_mph,
@@ -78,6 +98,8 @@ def _evaluate_route_at_hour(
                 "mileMarker": cp["mile_marker"],
                 "segmentMiles": cp["segment_miles"],
                 "coordinate": [cp["longitude"], cp["latitude"]],
+                "estimatedArrival": estimated_arrival.isoformat(),
+                "forecastTime": active_point.forecast_time,
                 "windSpeed": active_point.wind_speed_mph,
                 "windGusts": active_point.wind_gusts_mph,
                 "rain": active_point.rain_in_hr,
@@ -142,12 +164,16 @@ def analyse_and_save_trip(
     origin: str,
     destination: str,
     departure_label: str = "",
+    departure_at: datetime | None = None,
     cargo_weight_lb: int = 35000,
     checkpoint_interval_miles: int = 25,
     forecast_hour: int = 0,
 ) -> dict[str, Any]:
     """Fetch routes & weather, score checkpoints, rank alternatives, and persist to DB."""
     provider, raw_routes = fetch_alternative_routes(origin, destination)
+    departure_at = departure_at or timezone.now()
+    if timezone.is_naive(departure_at):
+        departure_at = timezone.make_aware(departure_at, datetime_timezone.utc)
 
     route_bundles: list[dict[str, Any]] = []
     flat_coords: list[tuple[float, float]] = []
@@ -195,6 +221,7 @@ def analyse_and_save_trip(
             checkpoints_data=checkpoints_data,
             forecast_hour=forecast_hour,
             cargo_weight_lb=cargo_weight_lb,
+            departure_at=departure_at,
         )
         evaluated_routes.append(evaluated)
 
@@ -205,6 +232,7 @@ def analyse_and_save_trip(
         origin=origin,
         destination=destination,
         departure_label=departure_label,
+        departure_at=departure_at,
         cargo_weight_lb=cargo_weight_lb,
         checkpoint_interval_miles=checkpoint_interval_miles,
         forecast_hour=forecast_hour,
@@ -276,7 +304,7 @@ def analyse_and_save_trip(
         "tripId": trip.id,
         "origin": trip.origin,
         "destination": trip.destination,
-        "departure": trip.departure_label,
+        "departure": trip.departure_at.isoformat(),
         "cargoWeightLb": trip.cargo_weight_lb,
         "checkpointIntervalMiles": trip.checkpoint_interval_miles,
         "forecastHour": trip.forecast_hour,
@@ -327,6 +355,7 @@ def evaluate_saved_trip_at_hour(trip: Trip, forecast_hour: int) -> dict[str, Any
             checkpoints_data=checkpoints_data,
             forecast_hour=forecast_hour,
             cargo_weight_lb=trip.cargo_weight_lb,
+            departure_at=trip.departure_at or timezone.now(),
         )
         evaluated_routes.append(evaluated)
 
@@ -336,7 +365,7 @@ def evaluate_saved_trip_at_hour(trip: Trip, forecast_hour: int) -> dict[str, Any
         "tripId": trip.id,
         "origin": trip.origin,
         "destination": trip.destination,
-        "departure": trip.departure_label,
+        "departure": (trip.departure_at or timezone.now()).isoformat(),
         "cargoWeightLb": trip.cargo_weight_lb,
         "checkpointIntervalMiles": trip.checkpoint_interval_miles,
         "forecastHour": forecast_hour,

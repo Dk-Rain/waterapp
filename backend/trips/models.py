@@ -7,6 +7,7 @@ class Trip(models.Model):
     origin = models.CharField(max_length=255)
     destination = models.CharField(max_length=255)
     departure_label = models.CharField(max_length=120, blank=True, default="")
+    departure_at = models.DateTimeField(null=True, blank=True)
     cargo_weight_lb = models.PositiveIntegerField(default=35000)
     checkpoint_interval_miles = models.PositiveSmallIntegerField(default=25)
     forecast_hour = models.PositiveSmallIntegerField(default=0)

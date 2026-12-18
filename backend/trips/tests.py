@@ -1,17 +1,20 @@
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 from django.test import TestCase
 from rest_framework.test import APIClient
 
 from routing.services import RawRoute
+from trips.services import _evaluate_route_at_hour
 from weather.services import HourlyForecastPoint
 
 
 def _fake_hourly(wind_speed: float, wind_gusts: float, rain: float = 0.0, snow: float = 0.0):
+    start = datetime(2026, 12, 20)
     return [
         HourlyForecastPoint(
             hour_offset=h,
-            forecast_time=f"2026-12-20T{h % 24:02d}:00",
+            forecast_time=(start + timedelta(hours=h)).isoformat(),
             wind_speed_mph=wind_speed if h < 24 else 48.0,
             wind_gusts_mph=wind_gusts if h < 24 else 50.0,
             rain_in_hr=rain,
@@ -30,6 +33,40 @@ class TripApiTests(TestCase):
         resp = self.client.get("/api/health/")
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.json()["status"], "ok")
+
+    def test_checkpoint_uses_weather_at_its_estimated_arrival(self):
+        hourly = _fake_hourly(10.0, 10.0)
+        hourly[1] = HourlyForecastPoint(
+            hour_offset=1,
+            forecast_time="2026-12-20T01:00:00",
+            wind_speed_mph=56.0,
+            wind_gusts_mph=56.0,
+            rain_in_hr=0.0,
+            snow_in_hr=0.0,
+            precipitation_in_hr=0.0,
+        )
+        result = _evaluate_route_at_hour(
+            route_code="Option 1",
+            distance_miles=100.0,
+            duration_minutes=60.0,
+            geometry=[[-87.0, 41.0], [-86.0, 41.0]],
+            checkpoints_data=[
+                {
+                    "sequence": 1,
+                    "mile_marker": 100.0,
+                    "segment_miles": 100.0,
+                    "longitude": -86.0,
+                    "latitude": 41.0,
+                    "hourly_points": hourly,
+                }
+            ],
+            forecast_hour=0,
+            cargo_weight_lb=1000,
+            departure_at=datetime(2026, 12, 20, tzinfo=timezone.utc),
+        )
+        checkpoint = result["checkpoints"][0]
+        self.assertEqual(checkpoint["forecastTime"], "2026-12-20T01:00:00")
+        self.assertEqual(checkpoint["riskLevel"], "No Travel")
 
     @patch("trips.services.fetch_hourly_weather_batch")
     @patch("trips.services.fetch_alternative_routes")
@@ -64,7 +101,7 @@ class TripApiTests(TestCase):
             {
                 "origin": "Chicago, IL",
                 "destination": "Detroit, MI",
-                "departure": "Dec 20, 2026 · 08:00",
+                "departure": "2026-12-20T00:00:00Z",
                 "cargoWeightLb": 35000,
                 "checkpointIntervalMiles": 50,
                 "forecastHour": 0,
@@ -77,6 +114,7 @@ class TripApiTests(TestCase):
         self.assertEqual(len(payload["routes"]), 2)
         self.assertEqual(payload["routes"][0]["riskLevel"], "Low")
         self.assertEqual(payload["routes"][1]["riskLevel"], "No Travel")
+        self.assertIn("estimatedArrival", payload["routes"][0]["checkpoints"][0])
 
         # Forecast at +24h raises wind to 48-50 mph + 35,000 lb -> No Travel
         trip_id = payload["tripId"]

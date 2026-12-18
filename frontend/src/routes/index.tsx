@@ -30,7 +30,11 @@ function Dashboard() {
   const [activeView, setActiveView] = useState<DashboardView>("Overview");
   const [origin, setOrigin] = useState("");
   const [destination, setDestination] = useState("");
-  const [departure, setDeparture] = useState("Dec 20, 2026 · 08:00");
+  const [departure, setDeparture] = useState(() => {
+    const now = new Date();
+    now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+    return now.toISOString().slice(0, 16);
+  });
   const [cargoWeight, setCargoWeight] = useState("35,000 lb");
   const [checkpointInterval, setCheckpointInterval] = useState<CheckpointInterval>(25);
   const [baseAnalyses, setBaseAnalyses] = useState<AnalysedRoute[]>([]);

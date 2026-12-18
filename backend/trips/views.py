@@ -45,7 +45,8 @@ def analyse_trip(request):
         result = analyse_and_save_trip(
             origin=data["origin"],
             destination=data["destination"],
-            departure_label=data["departure"],
+            departure_label=data["departure"].isoformat(),
+            departure_at=data["departure"],
             cargo_weight_lb=data["cargoWeightLb"],
             checkpoint_interval_miles=data["checkpointIntervalMiles"],
             forecast_hour=data["forecastHour"],

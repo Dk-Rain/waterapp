@@ -1,3 +1,4 @@
+from django.utils import timezone
 from rest_framework import serializers
 
 from .models import Trip
@@ -6,12 +7,7 @@ from .models import Trip
 class AnalyseTripRequestSerializer(serializers.Serializer):
     origin = serializers.CharField(max_length=255, trim_whitespace=True)
     destination = serializers.CharField(max_length=255, trim_whitespace=True)
-    departure = serializers.CharField(
-        max_length=120,
-        required=False,
-        allow_blank=True,
-        default="",
-    )
+    departure = serializers.DateTimeField(required=False, default=timezone.now)
     cargoWeightLb = serializers.IntegerField(min_value=0, max_value=200000, default=35000)
     checkpointIntervalMiles = serializers.ChoiceField(choices=[10, 25, 50], default=25)
     forecastHour = serializers.IntegerField(min_value=0, max_value=48, default=0)

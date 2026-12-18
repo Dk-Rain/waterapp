@@ -62,9 +62,9 @@ describe("Dashboard UI & navigation", () => {
 
     const departureInput = screen.getByLabelText("Departure") as HTMLInputElement;
     const weightInput = screen.getByLabelText("Cargo weight") as HTMLInputElement;
-    fireEvent.change(departureInput, { target: { value: "Dec 21, 2026 · 09:30" } });
+    fireEvent.change(departureInput, { target: { value: "2026-12-21T09:30" } });
     fireEvent.change(weightInput, { target: { value: "40,000 lb" } });
-    expect(departureInput.value).toBe("Dec 21, 2026 · 09:30");
+    expect(departureInput.value).toBe("2026-12-21T09:30");
     expect(weightInput.value).toBe("40,000 lb");
   });
 

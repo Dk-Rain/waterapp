@@ -1,4 +1,11 @@
-import { ArrowLeftRight, CalendarDays, Compass, MapPinned, Navigation, Weight } from "lucide-react";
+import {
+  ArrowLeftRight,
+  CalendarDays,
+  ClipboardList,
+  MapPinned,
+  Navigation,
+  Weight,
+} from "lucide-react";
 import type { FormEvent, ReactNode } from "react";
 import { MONITORED_CORRIDORS } from "@/features/dashboard/dashboard-data";
 import type { CheckpointInterval } from "@/lib/route-analysis";
@@ -50,7 +57,7 @@ export function JourneyDetailsCard({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <span className="grid size-10 place-items-center rounded-xl bg-[#003d4b] text-white shadow-xs">
-            <Compass className="size-4" />
+            <ClipboardList className="size-4" />
           </span>
           <div>
             <h2 className="font-semibold text-slate-900">Journey details</h2>
@@ -88,7 +95,8 @@ export function JourneyDetailsCard({
           label="Departure"
           value={departure}
           onChange={onDepartureChange}
-          placeholder="Dec 20, 2026 · 08:00"
+          placeholder="Departure date and time"
+          type="datetime-local"
           icon={<CalendarDays className="size-4" />}
         />
         <Field
@@ -153,12 +161,14 @@ function Field({
   value,
   onChange,
   placeholder,
+  type = "text",
   icon,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   placeholder: string;
+  type?: "text" | "datetime-local";
   icon: ReactNode;
 }) {
   return (
@@ -167,6 +177,7 @@ function Field({
       <span className="flex h-11 items-center gap-2.5 rounded-xl border border-slate-200/90 bg-white px-3 text-sm font-medium text-slate-700 shadow-2xs transition focus-within:border-[#116476] focus-within:ring-2 focus-within:ring-[#116476]/15">
         <span className="shrink-0 text-[#116476]">{icon}</span>
         <input
+          type={type}
           value={value}
           placeholder={placeholder}
           onChange={(event) => onChange(event.target.value)}
